@@ -56,7 +56,10 @@ public class EditAlarmActivity extends AppCompatActivity {
         String id = getIntent().getStringExtra("id");
         a = id == null ? null : Store.alarm(this, id);
         isNew = a == null;
-        if (isNew) a = new Alarm();
+        if (isNew) {
+            a = new Alarm();
+            a.snoozeMinutes = Store.defaultSnooze(this);
+        }
         try {
             conds = new JSONArray(a.conditions.toString());
         } catch (JSONException e) {

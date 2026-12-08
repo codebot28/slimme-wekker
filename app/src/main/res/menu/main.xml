@@ -16,7 +16,7 @@
         android:title="Nu synchroniseren"
         app:showAsAction="never" />
     <item
-        android:id="@+id/action_update"
-        android:title="Zoeken naar updates"
+        android:id="@+id/action_settings"
+        android:title="Instellingen"
         app:showAsAction="never" />
 </menu>

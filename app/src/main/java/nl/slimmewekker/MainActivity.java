@@ -46,10 +46,8 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
     private View root;
     private LinearLayout topBox, alarmList, empty;
-    private TextView footer;
     private SwipeRefreshLayout refresh;
     private ExtendedFloatingActionButton fab;
-    private String updateStatus;
     private final ExecutorService ex = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     /** Werkt "over 7 u 12 min" elke minuut bij. */
@@ -69,7 +67,6 @@ public class MainActivity extends AppCompatActivity {
         topBox = findViewById(R.id.topBox);
         alarmList = findViewById(R.id.alarmList);
         empty = findViewById(R.id.empty);
-        footer = findViewById(R.id.footer);
         refresh = findViewById(R.id.refresh);
         fab = findViewById(R.id.fab);
 
@@ -87,7 +84,6 @@ public class MainActivity extends AppCompatActivity {
             if (y > oy + 6) fab.shrink();
             else if (y < oy - 6) fab.extend();
         });
-        footer.setOnClickListener(v -> checkUpdate(true));
     }
 
     @Override
@@ -95,7 +91,7 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         handler.post(tick);
         syncNow(false);
-        checkUpdate(false);
+        checkUpdate();
     }
 
     @Override
@@ -111,20 +107,22 @@ public class MainActivity extends AppCompatActivity {
         else if (id == R.id.action_sync) {
             refresh.setRefreshing(true);
             syncNow(true);
-        } else if (id == R.id.action_update) checkUpdate(true);
+        } else if (id == R.id.action_settings) startActivity(new Intent(this, SettingsActivity.class));
         else return false;
         return true;
     }
 
     // ---- updates ----
 
-    private void checkUpdate(boolean force) {
+    /** Zoekt stil naar een update; alleen als er iets gebeurt, komt er een melding. */
+    private void checkUpdate() {
         if (Sync.offline) return;
-        if (force) snack("Zoeken naar updates…");
-        new Thread(() -> Updater.check(getApplicationContext(), force, s -> runOnUiThread(() -> {
-            updateStatus = s;
-            renderFooter();
-            if (force && s != null && !isFinishing()) snack(s);
+        new Thread(() -> Updater.check(getApplicationContext(), false, s -> runOnUiThread(() -> {
+            if (s == null || isFinishing()) return;
+            if (s.contains("downloaden") || s.contains("staat klaar") || s.contains("wacht")) {
+                int i = s.indexOf('·');
+                snack(U.cap(i >= 0 ? s.substring(i + 1).trim() : s));
+            }
         }))).start();
     }
 
@@ -160,6 +158,8 @@ public class MainActivity extends AppCompatActivity {
         boolean linked = Supa.isLinked();
         if (!linked) topBox.addView(linkCard());
         else {
+            String err = Store.lastError(this);
+            if (err != null) topBox.addView(errorCard(err));
             View setup = setupCard();
             if (setup != null) topBox.addView(setup);
         }
@@ -183,24 +183,8 @@ public class MainActivity extends AppCompatActivity {
         LayoutInflater inf = getLayoutInflater();
         for (Alarm a : alarms) alarmList.addView(alarmCard(inf, a, sched));
         empty.setVisibility(linked && alarms.isEmpty() ? View.VISIBLE : View.GONE);
-        renderFooter();
     }
 
-    private void renderFooter() {
-        StringBuilder sb = new StringBuilder();
-        String err = Store.lastError(this);
-        if (Supa.isLinked()) {
-            long t = Store.lastSync(this);
-            if (err != null) sb.append(err).append('\n');
-            else if (t > 0) sb.append("Gesynchroniseerd ").append(U.day(t).toLowerCase(U.NL)).append(" om ").append(U.time(t)).append('\n');
-        }
-        sb.append("Slimme Wekker ").append(BuildConfig.VERSION_NAME);
-        if (updateStatus != null && !updateStatus.isEmpty()) sb.append(" · ").append(updateStatus);
-        footer.setText(sb);
-        footer.setTextColor(U.color(root, err != null && Supa.isLinked()
-                ? androidx.appcompat.R.attr.colorError
-                : com.google.android.material.R.attr.colorOnSurfaceVariant));
-    }
 
     private View alarmCard(LayoutInflater inf, Alarm a, JSONObject sched) {
         View card = inf.inflate(R.layout.item_alarm, alarmList, false);
@@ -284,6 +268,16 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         });
+    }
+
+    private View errorCard(String err) {
+        View card = getLayoutInflater().inflate(R.layout.card_error, topBox, false);
+        ((TextView) card.findViewById(R.id.subtitle)).setText(err.replaceFirst("^Sync mislukt: ", "") + ". Tik om het opnieuw te proberen.");
+        card.setOnClickListener(v -> {
+            refresh.setRefreshing(true);
+            syncNow(true);
+        });
+        return card;
     }
 
     // ---- koppelen ----

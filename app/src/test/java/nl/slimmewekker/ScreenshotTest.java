@@ -112,6 +112,9 @@ public class ScreenshotTest {
         MainActivity main = start(MainActivity.class, new Intent(app, MainActivity.class));
         shoot("2_hoofdscherm" + suffix, main.getWindow().getDecorView());
 
+        SettingsActivity settings = start(SettingsActivity.class, new Intent(app, SettingsActivity.class));
+        shoot("8_instellingen" + suffix, settings.getWindow().getDecorView());
+
         EditAlarmActivity edit = start(EditAlarmActivity.class,
                 new Intent(app, EditAlarmActivity.class).putExtra("id", "a1"));
         shoot("3_bewerken" + suffix, edit.getWindow().getDecorView());

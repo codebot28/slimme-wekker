@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/App.Section"
+    android:layout_marginTop="24dp"
+    android:layout_marginBottom="2dp"
+    android:paddingHorizontal="20dp" />

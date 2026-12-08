@@ -36,7 +36,6 @@ public class AlarmService extends Service {
     static final String ACTION_STOP = "nl.slimmewekker.STOP";
     static final String ACTION_SNOOZE = "nl.slimmewekker.SNOOZE";
     static final int NOTIF_ID = 42;
-    private static final long AUTO_STOP_MS = 10 * 60 * 1000L;
 
     private static PowerManager.WakeLock wakeLock;
 
@@ -52,7 +51,22 @@ public class AlarmService extends Service {
     private Vibrator vibrator;
     private int pending = 0;
     private long ringingScheduledFor;
-    private final Runnable autoStop = () -> stopRinging("dismissed", "Automatisch gestopt na 10 minuten");
+    private final Runnable autoStop = () -> stopRinging("dismissed",
+            "Automatisch gestopt na " + Store.autoStopMin(this) + " minuten");
+    /** Laat het geluid in 30 seconden langzaam harder worden. */
+    private float fadeVolume = 1f;
+    private final Runnable fade = new Runnable() {
+        @Override
+        public void run() {
+            if (player == null) return;
+            fadeVolume = Math.min(1f, fadeVolume + 0.05f);
+            try {
+                player.setVolume(fadeVolume, fadeVolume);
+            } catch (Exception ignored) {
+            }
+            if (fadeVolume < 1f) main.postDelayed(this, 1500);
+        }
+    };
 
     static synchronized void acquireWake(Context c) {
         if (wakeLock == null) {
@@ -146,7 +160,7 @@ public class AlarmService extends Service {
         goForeground(ringingNotification());
         startSound();
         main.removeCallbacks(autoStop);
-        main.postDelayed(autoStop, AUTO_STOP_MS);
+        main.postDelayed(autoStop, Store.autoStopMin(this) * 60_000L);
         log(a.id, a.label, when, "rang", details);
         try {
             startActivity(new Intent(this, RingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -166,7 +180,9 @@ public class AlarmService extends Service {
             int max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM);
             audio.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, max * 6 / 10), 0);
         }
+        String chosen = Store.sound(this);
         Uri[] candidates = {
+                chosen == null ? null : Uri.parse(chosen),
                 RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM),
                 Settings.System.DEFAULT_ALARM_ALERT_URI,
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
@@ -180,6 +196,11 @@ public class AlarmService extends Service {
                 mp.setDataSource(this, uri);
                 mp.setLooping(true);
                 mp.prepare();
+                if (Store.fadeIn(this)) {
+                    fadeVolume = 0.05f;
+                    mp.setVolume(fadeVolume, fadeVolume);
+                    main.postDelayed(fade, 1500);
+                }
                 mp.start();
                 player = mp;
                 break;
@@ -187,13 +208,15 @@ public class AlarmService extends Service {
                 mp.release();
             }
         }
-        vibrator = getSystemService(Vibrator.class);
+        // Lukt geluid niet, dan in elk geval trillen.
+        vibrator = Store.vibrate(this) || player == null ? getSystemService(Vibrator.class) : null;
         if (vibrator != null && vibrator.hasVibrator()) {
             vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0, 800, 600}, 0), attrs);
         }
     }
 
     private void stopSound() {
+        main.removeCallbacks(fade);
         if (player != null) {
             try {
                 player.stop();

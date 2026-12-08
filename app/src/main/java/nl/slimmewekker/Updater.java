@@ -44,7 +44,7 @@ final class Updater {
     static void check(Context c, boolean force, Listener l) {
         String current = "Versie " + BuildConfig.VERSION_NAME;
         if (BuildConfig.DEBUG) {
-            l.status(current + " (testversie, geen automatische updates)");
+            l.status(current + " · testversie, werkt zichzelf niet bij");
             return;
         }
         if (!force && System.currentTimeMillis() - Store.lastUpdateCheck(c) < MIN_INTERVAL_MS) {
@@ -65,7 +65,7 @@ final class Updater {
                 return;
             }
             if (!c.getPackageManager().canRequestPackageInstalls()) {
-                l.status(current + " · update naar " + r.name + " klaar, sta eerst \"apps installeren\" toe (hierboven)");
+                l.status(current + " · update naar " + r.name + " staat klaar: zet eerst \"Updates zelf installeren\" aan");
                 return;
             }
             l.status(current + " · " + r.name + " downloaden…");

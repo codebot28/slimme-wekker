@@ -44,6 +44,50 @@ final class Store {
         p(c).edit().putString("appKey", key).commit();
     }
 
+    // ---- instellingen ----
+
+    /** Gekozen wekkergeluid, of null voor het standaard wekkergeluid van de telefoon. */
+    static String sound(Context c) {
+        String s = p(c).getString("sound", null);
+        return s == null || s.isEmpty() ? null : s;
+    }
+
+    static void setSound(Context c, String uri) {
+        p(c).edit().putString("sound", uri).apply();
+    }
+
+    static boolean vibrate(Context c) {
+        return p(c).getBoolean("vibrate", true);
+    }
+
+    static void setVibrate(Context c, boolean on) {
+        p(c).edit().putBoolean("vibrate", on).apply();
+    }
+
+    static boolean fadeIn(Context c) {
+        return p(c).getBoolean("fadeIn", false);
+    }
+
+    static void setFadeIn(Context c, boolean on) {
+        p(c).edit().putBoolean("fadeIn", on).apply();
+    }
+
+    static int autoStopMin(Context c) {
+        return p(c).getInt("autoStopMin", 10);
+    }
+
+    static void setAutoStopMin(Context c, int min) {
+        p(c).edit().putInt("autoStopMin", min).apply();
+    }
+
+    static int defaultSnooze(Context c) {
+        return p(c).getInt("defaultSnooze", 5);
+    }
+
+    static void setDefaultSnooze(Context c, int min) {
+        p(c).edit().putInt("defaultSnooze", min).apply();
+    }
+
     // ---- update-check ----
 
     static long lastUpdateCheck(Context c) {
