@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wekker met een locatiespeld -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- belletjes -->
+    <path
+        android:pathData="M33,38 L41,30"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <path
+        android:pathData="M75,38 L67,30"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <!-- klok -->
+    <path
+        android:pathData="M30,57 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5" />
+    <!-- wijzers -->
+    <path
+        android:pathData="M54,43 L54,57 L63,63"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5" />
+    <!-- locatiespeld -->
+    <path
+        android:fillColor="#FFC94A"
+        android:pathData="M74,62 C67.4,62 62,67.4 62,74 C62,82 74,92 74,92 C74,92 86,82 86,74 C86,67.4 80.6,62 74,62 Z M74,70 a4,4 0 1,1 0,8 a4,4 0 1,1 0,-8 Z" />
+</vector>
