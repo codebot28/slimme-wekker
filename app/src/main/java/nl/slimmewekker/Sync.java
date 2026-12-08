@@ -8,9 +8,12 @@ import org.json.JSONArray;
 final class Sync {
     private Sync() {}
 
+    /** Alleen voor tests: geen netwerk gebruiken. */
+    static volatile boolean offline = false;
+
     /** Blokkerend. Werkt ook zonder internet: dan blijven de lokale wekkers gewoon staan. */
     static synchronized void run(Context c) {
-        if (!Supa.isLinked()) {
+        if (offline || !Supa.isLinked()) {
             Scheduler.rescheduleAll(c);
             return;
         }

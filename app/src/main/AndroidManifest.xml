@@ -29,7 +29,7 @@
         android:label="Slimme Wekker"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        android:theme="@style/Theme.SlimmeWekker">
 
         <activity
             android:name=".MainActivity"
@@ -51,13 +51,17 @@
             android:exported="false" />
 
         <activity
+            android:name=".LogActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".RingActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/Theme.SlimmeWekker.Ring"
             android:turnScreenOn="true" />
 
         <service

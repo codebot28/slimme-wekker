@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:liftOnScrollColor="?attr/colorSurface">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            app:menu="@menu/edit"
+            app:navigationContentDescription="Sluiten"
+            app:navigationIcon="@drawable/ic_close" />
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingBottom="32dp"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp">
+
+            <TextView
+                android:id="@+id/time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_pill"
+                android:backgroundTint="?attr/colorSurfaceContainerHigh"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:paddingHorizontal="28dp"
+                android:paddingVertical="4dp"
+                android:textAppearance="@style/TextAppearance.App.TimeLarge"
+                android:textColor="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/nextHint"
+                style="@style/App.Hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="10dp" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/labelLayout"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:hint="Naam"
+                app:placeholderText="Bijvoorbeeld Werk"
+                app:startIconDrawable="@drawable/ic_alarm">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:imeOptions="actionDone"
+                    android:inputType="textCapSentences"
+                    android:singleLine="true" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <TextView
+                style="@style/App.Section"
+                android:text="Herhalen" />
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/days"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:singleSelection="false">
+
+                <Button android:id="@+id/d1" style="@style/Widget.App.DayButton" android:text="ma" />
+                <Button android:id="@+id/d2" style="@style/Widget.App.DayButton" android:text="di" />
+                <Button android:id="@+id/d3" style="@style/Widget.App.DayButton" android:text="wo" />
+                <Button android:id="@+id/d4" style="@style/Widget.App.DayButton" android:text="do" />
+                <Button android:id="@+id/d5" style="@style/Widget.App.DayButton" android:text="vr" />
+                <Button android:id="@+id/d6" style="@style/Widget.App.DayButton" android:text="za" />
+                <Button android:id="@+id/d7" style="@style/Widget.App.DayButton" android:text="zo" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <TextView
+                android:id="@+id/dayHint"
+                style="@style/App.Hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" />
+
+            <TextView
+                style="@style/App.Section"
+                android:text="Gaat alleen af als…" />
+
+            <TextView
+                android:id="@+id/condHint"
+                style="@style/App.Hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Zonder voorwaarden gaat de wekker altijd af." />
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/match"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <Button
+                    android:id="@+id/matchAll"
+                    style="@style/Widget.App.DayButton"
+                    android:text="Alles klopt" />
+
+                <Button
+                    android:id="@+id/matchAny"
+                    style="@style/Widget.App.DayButton"
+                    android:text="Eén klopt" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <LinearLayout
+                android:id="@+id/condList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <Button
+                android:id="@+id/addCond"
+                style="@style/Widget.Material3.Button.TonalButton.Icon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Voorwaarde toevoegen"
+                app:icon="@drawable/ic_add" />
+
+            <TextView
+                style="@style/App.Section"
+                android:text="Snooze" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/snooze"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:contentDescription="Snooze-duur in minuten"
+                    android:stepSize="1"
+                    android:valueFrom="1"
+                    android:valueTo="30"
+                    app:labelBehavior="gone"
+                    app:tickVisible="false" />
+
+                <TextView
+                    android:id="@+id/snoozeValue"
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/test"
+                style="@style/Widget.Material3.Button.OutlinedButton.Icon"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="28dp"
+                android:text="Test: zou hij nu afgaan?"
+                app:icon="@drawable/ic_check_circle" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

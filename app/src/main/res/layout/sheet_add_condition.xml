@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="16dp">
+
+    <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="24dp"
+        android:text="Gaat alleen af als…"
+        android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/mode"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="8dp"
+        app:checkedButton="@id/modeYes"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <Button
+            android:id="@+id/modeYes"
+            style="@style/Widget.App.DayButton"
+            android:text="Het klopt" />
+
+        <Button
+            android:id="@+id/modeNo"
+            style="@style/Widget.App.DayButton"
+            android:text="Het klopt níet" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <include
+        android:id="@+id/optPlace"
+        layout="@layout/item_row" />
+
+    <include
+        android:id="@+id/optWifi"
+        layout="@layout/item_row" />
+
+    <include
+        android:id="@+id/optCharging"
+        layout="@layout/item_row" />
+
+    <include
+        android:id="@+id/optCalendar"
+        layout="@layout/item_row" />
+</LinearLayout>

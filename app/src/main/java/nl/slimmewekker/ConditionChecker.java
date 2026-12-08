@@ -35,7 +35,18 @@ final class ConditionChecker {
 
     static final class Result {
         boolean pass;
+        boolean any;
         String details;
+        final java.util.List<Line> lines = new java.util.ArrayList<>();
+    }
+
+    /** Eén gecontroleerde voorwaarde, voor op het scherm. */
+    static final class Line {
+        String type;
+        String text;
+        String why;
+        boolean ok;
+        boolean unknown;
     }
 
     private static final class Check {
@@ -86,6 +97,7 @@ final class ConditionChecker {
             return r;
         }
         boolean any = "any".equals(a.match);
+        r.any = any;
         boolean result = !any;
         Facts f = new Facts(c);
         StringBuilder sb = new StringBuilder();
@@ -100,6 +112,13 @@ final class ConditionChecker {
             }
             boolean neg = cond.optBoolean("not", false);
             boolean ok = ch.value == null || (ch.value != neg);
+            Line line = new Line();
+            line.type = cond.optString("type");
+            line.text = U.cond(cond);
+            line.why = ch.why;
+            line.ok = ok;
+            line.unknown = ch.value == null;
+            r.lines.add(line);
             if (any) result |= ok;
             else result &= ok;
             sb.append(ok ? "✓ " : "✗ ").append(U.cond(cond)).append(": ").append(ch.why);

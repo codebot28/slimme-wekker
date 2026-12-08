@@ -5,6 +5,8 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 
+import com.google.android.material.color.DynamicColors;
+
 import java.util.Arrays;
 
 public class App extends Application {
@@ -15,6 +17,7 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        DynamicColors.applyToActivitiesIfAvailable(this);
         Supa.appKey = Store.appKey(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
 

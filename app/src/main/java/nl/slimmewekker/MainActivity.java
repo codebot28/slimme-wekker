@@ -1,9 +1,7 @@
 package nl.slimmewekker;
 
 import android.Manifest;
-import android.app.Activity;
 import android.app.AlarmManager;
-import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -11,186 +9,259 @@ import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.HapticFeedbackConstants;
+import android.view.LayoutInflater;
+import android.view.MenuItem;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 
-import org.json.JSONArray;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.widget.NestedScrollView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
+
 import org.json.JSONObject;
 
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class MainActivity extends Activity {
-    private LinearLayout linkBox, permBox, list;
-    private TextView syncText, versionText;
+public class MainActivity extends AppCompatActivity {
+    private View root;
+    private LinearLayout topBox, alarmList, empty;
+    private TextView footer;
+    private SwipeRefreshLayout refresh;
+    private ExtendedFloatingActionButton fab;
+    private String updateStatus;
     private final ExecutorService ex = Executors.newSingleThreadExecutor();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    /** Werkt "over 7 u 12 min" elke minuut bij. */
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            render();
+            handler.postDelayed(this, 60_000 - System.currentTimeMillis() % 60_000 + 200);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        setTitle("Slimme Wekker");
-        ScrollView sv = new ScrollView(this);
-        LinearLayout root = U.vbox(this);
-        int p = U.dp(this, 16);
-        root.setPadding(p, p, p, U.dp(this, 40));
-        sv.addView(root);
+        setContentView(R.layout.activity_main);
+        root = findViewById(R.id.root);
+        topBox = findViewById(R.id.topBox);
+        alarmList = findViewById(R.id.alarmList);
+        empty = findViewById(R.id.empty);
+        footer = findViewById(R.id.footer);
+        refresh = findViewById(R.id.refresh);
+        fab = findViewById(R.id.fab);
 
-        linkBox = U.vbox(this);
-        root.addView(linkBox);
-        permBox = U.vbox(this);
-        root.addView(permBox);
+        MaterialToolbar toolbar = findViewById(R.id.toolbar);
+        toolbar.setOnMenuItemClickListener(this::onMenu);
 
-        LinearLayout row = U.hbox(this);
-        syncText = U.muted(this, "", 13);
-        row.addView(syncText, U.weight(1));
-        row.addView(U.button(this, "Sync nu", v -> syncNow()));
-        root.addView(row, U.marginTop(this, 8));
+        refresh.setColorSchemeColors(U.color(root, androidx.appcompat.R.attr.colorPrimary));
+        refresh.setProgressBackgroundColorSchemeColor(
+                U.color(root, com.google.android.material.R.attr.colorSurfaceContainerHigh));
+        refresh.setOnRefreshListener(() -> syncNow(true));
 
-        list = U.vbox(this);
-        root.addView(list);
-
-        LinearLayout btns = U.hbox(this);
-        btns.addView(U.button(this, "+ Wekker", v -> startActivity(new Intent(this, EditAlarmActivity.class))), U.weight(1));
-        btns.addView(U.button(this, "Plekken", v -> startActivity(new Intent(this, PlacesActivity.class))), U.weight(1));
-        btns.addView(U.button(this, "Logboek", v -> showLog()), U.weight(1));
-        root.addView(btns, U.marginTop(this, 16));
-
-        versionText = U.muted(this, "Versie " + BuildConfig.VERSION_NAME, 12);
-        versionText.setOnClickListener(v -> checkUpdate(true));
-        root.addView(versionText, U.marginTop(this, 24));
-
-        setContentView(sv);
+        fab.setOnClickListener(v -> startActivity(new Intent(this, EditAlarmActivity.class)));
+        NestedScrollView scroll = findViewById(R.id.scroll);
+        scroll.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener) (v, x, y, ox, oy) -> {
+            if (y > oy + 6) fab.shrink();
+            else if (y < oy - 6) fab.extend();
+        });
+        footer.setOnClickListener(v -> checkUpdate(true));
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        renderLink();
-        refreshPerms();
-        render();
-        syncNow();
+        handler.post(tick);
+        syncNow(false);
         checkUpdate(false);
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(tick);
+        super.onPause();
+    }
+
+    private boolean onMenu(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_places) startActivity(new Intent(this, PlacesActivity.class));
+        else if (id == R.id.action_log) startActivity(new Intent(this, LogActivity.class));
+        else if (id == R.id.action_sync) {
+            refresh.setRefreshing(true);
+            syncNow(true);
+        } else if (id == R.id.action_update) checkUpdate(true);
+        else return false;
+        return true;
     }
 
     // ---- updates ----
 
     private void checkUpdate(boolean force) {
-        new Thread(() -> Updater.check(getApplicationContext(), force,
-                s -> runOnUiThread(() -> versionText.setText(s)))).start();
+        if (Sync.offline) return;
+        if (force) snack("Zoeken naar updates…");
+        new Thread(() -> Updater.check(getApplicationContext(), force, s -> runOnUiThread(() -> {
+            updateStatus = s;
+            renderFooter();
+            if (force && s != null && !isFinishing()) snack(s);
+        }))).start();
     }
 
-    // ---- koppelen ----
+    // ---- sync ----
 
-    private void renderLink() {
-        linkBox.removeAllViews();
-        if (Supa.isLinked()) return;
-        LinearLayout card = U.card(this);
-        card.addView(U.bold(this, "Koppel de app", 17));
-        card.addView(U.muted(this, "Plak de koppelcode die je van Claude kreeg. Dit hoeft maar één keer.", 13));
-        android.widget.EditText code = new android.widget.EditText(this);
-        code.setHint("Koppelcode");
-        code.setSingleLine(true);
-        card.addView(code);
-        card.addView(U.button(this, "Koppelen", v -> {
-            String k = code.getText().toString().replaceAll("\\s", "");
-            if (k.isEmpty()) return;
-            U.toast(this, "Controleren…");
-            ex.execute(() -> {
-                String err = null;
-                try {
-                    if (!Supa.checkKey(k)) err = "Deze koppelcode klopt niet";
-                } catch (Exception e) {
-                    err = "Controleren mislukt: " + e.getMessage();
-                }
-                if (err == null) {
-                    Store.setAppKey(getApplicationContext(), k);
-                    Supa.appKey = k;
-                    Sync.run(getApplicationContext());
-                }
-                final String fe = err;
-                runOnUiThread(() -> {
-                    U.toast(this, fe == null ? "Gekoppeld!" : fe);
-                    renderLink();
-                    render();
-                });
-            });
-        }));
-        linkBox.addView(card);
-    }
-
-    private void syncNow() {
-        syncText.setText("Synchroniseren…");
+    private void syncNow(boolean manual) {
+        if (Sync.offline) {
+            refresh.setRefreshing(false);
+            render();
+            return;
+        }
         ex.execute(() -> {
             Sync.run(getApplicationContext());
-            runOnUiThread(this::render);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                refresh.setRefreshing(false);
+                render();
+                String err = Store.lastError(this);
+                if (manual && Supa.isLinked()) snack(err == null ? "Bijgewerkt" : err);
+            });
         });
     }
 
-    private void render() {
-        if (isDestroyed()) return;
-        long t = Store.lastSync(this);
-        String err = Store.lastError(this);
-        if (!Supa.isLinked()) {
-            syncText.setText("Nog niet gekoppeld");
-            return;
-        }
-        syncText.setText((t == 0 ? "Nog niet gesynchroniseerd" : "Laatste sync: " + U.when(t))
-                + (err == null ? "" : "\n⚠ " + err));
-        list.removeAllViews();
-        List<Alarm> alarms = Store.alarms(this);
-        if (alarms.isEmpty()) {
-            TextView e = U.text(this, "Nog geen wekkers. Maak er een met \"+ Wekker\" of vraag het aan Claude.", 15);
-            e.setPadding(0, U.dp(this, 24), 0, U.dp(this, 8));
-            list.addView(e);
-        }
-        JSONObject sched = Store.scheduled(this);
-        for (Alarm a : alarms) list.addView(card(a, sched));
+    private void snack(String s) {
+        Snackbar.make(root, s, Snackbar.LENGTH_LONG).setAnchorView(fab).show();
     }
 
-    private View card(Alarm a, JSONObject sched) {
-        LinearLayout card = U.card(this);
-        LinearLayout top = U.hbox(this);
-        LinearLayout left = U.vbox(this);
-        TextView time = U.bold(this, U.two(a.hour) + ":" + U.two(a.minute), 34);
-        if (!a.enabled) time.setAlpha(0.45f);
-        left.addView(time);
-        left.addView(U.text(this, a.label + " · " + U.days(a)
-                + ("claude".equals(a.createdBy) ? " · via Claude" : ""), 14));
-        top.addView(left, U.weight(1));
-        Switch sw = new Switch(this);
-        sw.setChecked(a.enabled);
-        sw.setOnCheckedChangeListener((v, on) -> toggle(a, on));
-        top.addView(sw);
-        card.addView(top);
+    // ---- scherm ----
 
-        for (int i = 0; i < a.conditions.length(); i++) {
-            JSONObject c = a.conditions.optJSONObject(i);
-            if (c != null) card.addView(U.text(this, "• " + U.cond(c), 13));
+    private void render() {
+        if (isDestroyed()) return;
+        topBox.removeAllViews();
+        boolean linked = Supa.isLinked();
+        if (!linked) topBox.addView(linkCard());
+        else {
+            View setup = setupCard();
+            if (setup != null) topBox.addView(setup);
         }
-        if (a.conditions.length() > 1) {
-            card.addView(U.muted(this, "any".equals(a.match) ? "(minstens één moet kloppen)" : "(alles moet kloppen)", 12));
-        }
-        if (a.conditions.length() == 0) card.addView(U.muted(this, "Geen voorwaarden: gaat altijd af", 12));
 
-        String next;
-        if (sched.has(a.id)) next = "Volgende keer: " + U.when(sched.optLong(a.id));
-        else next = a.enabled ? "Niet meer gepland" : "Staat uit";
-        TextView nt = U.muted(this, next, 12);
-        nt.setPadding(0, U.dp(this, 6), 0, 0);
-        card.addView(nt);
+        alarmList.removeAllViews();
+        List<Alarm> alarms = new ArrayList<>(Store.alarms(this));
+        alarms.sort((x, y) -> (x.hour * 60 + x.minute) - (y.hour * 60 + y.minute));
+        JSONObject sched = Store.scheduled(this);
+
+        long first = Long.MAX_VALUE;
+        for (Alarm a : alarms) if (a.enabled && sched.has(a.id)) first = Math.min(first, sched.optLong(a.id));
+        if (linked && first != Long.MAX_VALUE) {
+            TextView next = new TextView(this);
+            next.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium);
+            next.setTextColor(U.color(root, com.google.android.material.R.attr.colorOnSurfaceVariant));
+            next.setText("Volgende wekker gaat " + U.until(first));
+            next.setPadding(0, U.dp(this, 2), 0, U.dp(this, 4));
+            topBox.addView(next, 0);
+        }
+
+        LayoutInflater inf = getLayoutInflater();
+        for (Alarm a : alarms) alarmList.addView(alarmCard(inf, a, sched));
+        empty.setVisibility(linked && alarms.isEmpty() ? View.VISIBLE : View.GONE);
+        renderFooter();
+    }
+
+    private void renderFooter() {
+        StringBuilder sb = new StringBuilder();
+        String err = Store.lastError(this);
+        if (Supa.isLinked()) {
+            long t = Store.lastSync(this);
+            if (err != null) sb.append(err).append('\n');
+            else if (t > 0) sb.append("Gesynchroniseerd ").append(U.day(t).toLowerCase(U.NL)).append(" om ").append(U.time(t)).append('\n');
+        }
+        sb.append("Slimme Wekker ").append(BuildConfig.VERSION_NAME);
+        if (updateStatus != null && !updateStatus.isEmpty()) sb.append(" · ").append(updateStatus);
+        footer.setText(sb);
+        footer.setTextColor(U.color(root, err != null && Supa.isLinked()
+                ? androidx.appcompat.R.attr.colorError
+                : com.google.android.material.R.attr.colorOnSurfaceVariant));
+    }
+
+    private View alarmCard(LayoutInflater inf, Alarm a, JSONObject sched) {
+        View card = inf.inflate(R.layout.item_alarm, alarmList, false);
+        TextView time = card.findViewById(R.id.time);
+        TextView sub = card.findViewById(R.id.subtitle);
+        MaterialSwitch toggle = card.findViewById(R.id.toggle);
+        TextView condLabel = card.findViewById(R.id.condLabel);
+        ChipGroup chips = card.findViewById(R.id.chips);
+        View nextRow = card.findViewById(R.id.nextRow);
+        TextView next = card.findViewById(R.id.next);
+
+        time.setText(U.two(a.hour) + ":" + U.two(a.minute));
+        sub.setText(a.label + " · " + U.days(a) + ("claude".equals(a.createdBy) ? " · via Claude" : ""));
+
+        int n = a.conditions.length();
+        if (n == 0) {
+            condLabel.setVisibility(View.GONE);
+            chips.setVisibility(View.GONE);
+        } else {
+            condLabel.setText(n == 1 ? "Alleen als" : "any".equals(a.match) ? "Als minstens één klopt" : "Als alles klopt");
+            for (int i = 0; i < n; i++) {
+                JSONObject c = a.conditions.optJSONObject(i);
+                if (c == null) continue;
+                Chip chip = (Chip) inf.inflate(R.layout.chip_condition, chips, false);
+                chip.setText(U.cond(c));
+                chip.setChipIconResource(U.condIcon(c.optString("type")));
+                chips.addView(chip);
+            }
+        }
+
+        if (!a.enabled) {
+            nextRow.setVisibility(View.GONE);
+        } else if (sched.has(a.id)) {
+            next.setText(U.next(sched.optLong(a.id)));
+        } else {
+            next.setText("Niet meer gepland");
+        }
+
+        float alpha = a.enabled ? 1f : 0.5f;
+        time.setAlpha(alpha);
+        sub.setAlpha(alpha);
+        condLabel.setAlpha(alpha);
+        chips.setAlpha(alpha);
+
+        toggle.setChecked(a.enabled);
+        toggle.setContentDescription(a.label + (a.enabled ? " staat aan" : " staat uit"));
+        toggle.setOnCheckedChangeListener((v, on) -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            toggle(a, on);
+        });
         card.setOnClickListener(v -> startActivity(new Intent(this, EditAlarmActivity.class).putExtra("id", a.id)));
         return card;
     }
 
     private void toggle(Alarm a, boolean on) {
+        Store.setEnabledLocal(this, a.id, on);
+        render();
+        if (on) {
+            // Laat meteen zien wanneer hij afgaat (na herplannen).
+            ex.execute(() -> Scheduler.rescheduleAll(getApplicationContext()));
+        }
         ex.execute(() -> {
             String err = null;
             try {
@@ -204,56 +275,76 @@ public class MainActivity extends Activity {
             Sync.run(getApplicationContext());
             final String fe = err;
             runOnUiThread(() -> {
-                if (fe != null) U.toast(this, "Mislukt: " + fe);
+                if (isDestroyed()) return;
                 render();
-            });
-        });
-    }
-
-    private void showLog() {
-        ex.execute(() -> {
-            String text;
-            try {
-                JSONArray arr = Supa.log(40);
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONObject o = arr.getJSONObject(i);
-                    String ts = U.str(o, "scheduled_for");
-                    if (ts == null) ts = U.str(o, "logged_at");
-                    String when = "";
-                    try {
-                        when = U.when(OffsetDateTime.parse(ts).toInstant().toEpochMilli());
-                    } catch (Exception ignored) {
-                    }
-                    sb.append(when).append(" · ").append(U.str(o, "label")).append(" · ").append(outcome(U.str(o, "outcome"))).append('\n');
-                    String d = U.str(o, "details");
-                    if (d != null && !d.isEmpty()) sb.append(d).append('\n');
-                    sb.append('\n');
+                if (fe != null) snack("Kon de wekker niet " + (on ? "aanzetten" : "uitzetten") + ": " + fe);
+                else if (on) {
+                    Long t = Store.scheduled(this).has(a.id) ? Store.scheduled(this).optLong(a.id) : null;
+                    if (t != null) snack("Wekker gaat " + U.until(t));
                 }
-                text = sb.length() == 0 ? "Nog niets gelogd." : sb.toString().trim();
-            } catch (Exception e) {
-                text = "Kon het logboek niet laden: " + e.getMessage();
-            }
-            final String ft = text;
-            runOnUiThread(() -> {
-                if (!isDestroyed()) new AlertDialog.Builder(this).setTitle("Logboek").setMessage(ft)
-                        .setPositiveButton("OK", null).show();
             });
         });
     }
 
-    private static String outcome(String o) {
-        if (o == null) return "";
-        switch (o) {
-            case "rang": return "afgegaan";
-            case "skipped": return "overgeslagen";
-            case "snoozed": return "gesnoozed";
-            case "dismissed": return "uitgezet";
-            default: return o;
-        }
+    // ---- koppelen ----
+
+    private View linkCard() {
+        View card = getLayoutInflater().inflate(R.layout.card_link, topBox, false);
+        TextInputLayout layout = card.findViewById(R.id.codeLayout);
+        TextInputEditText code = card.findViewById(R.id.code);
+        MaterialButton btn = card.findViewById(R.id.linkButton);
+        btn.setOnClickListener(v -> {
+            String k = code.getText() == null ? "" : code.getText().toString().replaceAll("\\s", "");
+            if (k.isEmpty()) {
+                layout.setError("Plak eerst de koppelcode");
+                return;
+            }
+            layout.setError(null);
+            btn.setEnabled(false);
+            btn.setText("Controleren…");
+            ex.execute(() -> {
+                String err = null;
+                try {
+                    if (!Supa.checkKey(k)) err = "Deze koppelcode klopt niet";
+                } catch (Exception e) {
+                    err = "Controleren mislukt. Heb je internet?";
+                }
+                if (err == null) {
+                    Store.setAppKey(getApplicationContext(), k);
+                    Supa.appKey = k;
+                    Sync.run(getApplicationContext());
+                }
+                final String fe = err;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (fe != null) {
+                        btn.setEnabled(true);
+                        btn.setText("Koppelen");
+                        layout.setError(fe);
+                    } else {
+                        render();
+                        snack("Gekoppeld");
+                    }
+                });
+            });
+        });
+        return card;
     }
 
     // ---- toestemmingen ----
+
+    private static final class Step {
+        final int icon;
+        final String title, sub;
+        final Runnable action;
+
+        Step(int icon, String title, String sub, Runnable action) {
+            this.icon = icon;
+            this.title = title;
+            this.sub = sub;
+            this.action = action;
+        }
+    }
 
     private boolean granted(String perm) {
         return checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
@@ -271,65 +362,78 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void refreshPerms() {
-        permBox.removeAllViews();
-        List<View> rows = new ArrayList<>();
-        if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
-            rows.add(permRow("Meldingen toestaan", "Nodig om de wekker te laten zien.",
-                    () -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1)));
+    /** Geeft null als alles geregeld is. */
+    private View setupCard() {
+        int total = 0;
+        List<Step> todo = new ArrayList<>();
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            total++;
+            if (!granted(Manifest.permission.POST_NOTIFICATIONS))
+                todo.add(new Step(R.drawable.ic_notifications, "Meldingen toestaan", "Nodig om de wekker te laten zien",
+                        () -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1)));
         }
+        total += 2;
         if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
-            rows.add(permRow("Locatie toestaan", "Kies \"Bij gebruik van de app\" en zet \"Precieze locatie\" aan.",
+            todo.add(new Step(R.drawable.ic_my_location, "Locatie toestaan", "Kies “Bij gebruik van de app” en zet “Precieze locatie” aan",
                     () -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
                             Manifest.permission.ACCESS_COARSE_LOCATION}, 2)));
+            todo.add(new Step(R.drawable.ic_place, "Locatie op de achtergrond", "Kan na de vorige stap",
+                    () -> U.toast(this, "Sta eerst locatie toe")));
         } else if (!granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
-            rows.add(permRow("Locatie: altijd toestaan",
-                    "Anders ziet de wekker je locatie niet als de app dicht is. Kies \"Altijd toestaan\".",
+            todo.add(new Step(R.drawable.ic_place, "Locatie: altijd toestaan", "Anders ziet de wekker niet waar je bent als de app dicht is",
                     () -> requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 3)));
         }
         LocationManager lm = getSystemService(LocationManager.class);
-        if (lm != null && !lm.isLocationEnabled()) {
-            rows.add(permRow("Locatie staat uit", "Zet locatie aan op je telefoon.",
+        total++;
+        if (lm != null && !lm.isLocationEnabled())
+            todo.add(new Step(R.drawable.ic_my_location, "Locatie staat uit", "Zet locatie aan op je telefoon",
                     () -> open(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))));
-        }
-        if (!granted(Manifest.permission.READ_CALENDAR)) {
-            rows.add(permRow("Agenda lezen", "Voor voorwaarden als \"alleen als ik vandaag een afspraak heb\".",
+        total++;
+        if (!granted(Manifest.permission.READ_CALENDAR))
+            todo.add(new Step(R.drawable.ic_event, "Agenda lezen", "Voor “alleen als ik vandaag een afspraak heb”",
                     () -> requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, 4)));
-        }
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (Build.VERSION.SDK_INT >= 34 && !nm.canUseFullScreenIntent()) {
-            rows.add(permRow("Wekker op volledig scherm", "Zodat de wekker over je vergrendelscherm verschijnt.",
-                    () -> open(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkgUri()))));
+        if (Build.VERSION.SDK_INT >= 34) {
+            total++;
+            if (!nm.canUseFullScreenIntent())
+                todo.add(new Step(R.drawable.ic_fullscreen, "Wekker op volledig scherm", "Zodat hij over je vergrendelscherm verschijnt",
+                        () -> open(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkgUri()))));
         }
         AlarmManager am = getSystemService(AlarmManager.class);
-        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
-            rows.add(permRow("Exacte wekkers", "Zodat de wekker precies op tijd gaat.",
-                    () -> open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri()))));
+        if (Build.VERSION.SDK_INT >= 31) {
+            total++;
+            if (!am.canScheduleExactAlarms())
+                todo.add(new Step(R.drawable.ic_timer, "Exacte wekkers", "Zodat de wekker precies op tijd gaat",
+                        () -> open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri()))));
         }
         PowerManager pm = getSystemService(PowerManager.class);
-        if (!pm.isIgnoringBatteryOptimizations(getPackageName())) {
-            rows.add(permRow("Batterijbeperking uitzetten",
-                    "Zodat de app op de achtergrond nieuwe wekkers (van Claude) kan ophalen.",
+        total++;
+        if (!pm.isIgnoringBatteryOptimizations(getPackageName()))
+            todo.add(new Step(R.drawable.ic_battery, "Batterijbeperking uitzetten", "Zodat nieuwe wekkers van Claude op tijd binnenkomen",
                     () -> open(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri()))));
+        if (!BuildConfig.DEBUG) {
+            total++;
+            if (!getPackageManager().canRequestPackageInstalls())
+                todo.add(new Step(R.drawable.ic_update, "Updates zelf installeren", "Zet “Toestaan uit deze bron” aan",
+                        () -> open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri()))));
         }
-        if (!BuildConfig.DEBUG && !getPackageManager().canRequestPackageInstalls()) {
-            rows.add(permRow("Updates zelf installeren", "Zet \"Toestaan uit deze bron\" aan, zodat de app zichzelf kan bijwerken.",
-                    () -> open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri()))));
-        }
-        if (rows.isEmpty()) return;
-        permBox.addView(U.bold(this, "Nog even instellen", 17));
-        for (View v : rows) permBox.addView(v);
-    }
+        if (todo.isEmpty()) return null;
 
-    private View permRow(String title, String sub, Runnable action) {
-        LinearLayout card = U.card(this);
-        LinearLayout row = U.hbox(this);
-        LinearLayout texts = U.vbox(this);
-        texts.addView(U.bold(this, title, 15));
-        texts.addView(U.muted(this, sub, 13));
-        row.addView(texts, U.weight(1));
-        row.addView(U.button(this, "Regelen", v -> action.run()));
-        card.addView(row);
+        View card = getLayoutInflater().inflate(R.layout.card_setup, topBox, false);
+        int done = total - todo.size();
+        ((TextView) card.findViewById(R.id.setupSub)).setText(done + " van " + total + " geregeld. Tik op een stap om hem te regelen.");
+        LinearProgressIndicator prog = card.findViewById(R.id.setupProgress);
+        prog.setProgress(Math.round(100f * done / total));
+        LinearLayout rows = card.findViewById(R.id.setupRows);
+        for (Step s : todo) {
+            View row = getLayoutInflater().inflate(R.layout.item_row, rows, false);
+            ((ImageView) row.findViewById(R.id.icon)).setImageResource(s.icon);
+            ((TextView) row.findViewById(R.id.title)).setText(s.title);
+            ((TextView) row.findViewById(R.id.subtitle)).setText(s.sub);
+            row.setOnClickListener(v -> s.action.run());
+            rows.addView(row);
+        }
         return card;
     }
 
@@ -342,7 +446,7 @@ public class MainActivity extends Activity {
             U.toast(this, "Regel het hier via Rechten");
             open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri()));
         }
-        refreshPerms();
+        render();
         ex.execute(() -> Scheduler.rescheduleAll(getApplicationContext()));
     }
 }

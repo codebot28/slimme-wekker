@@ -1,15 +1,23 @@
 package nl.slimmewekker;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.location.Location;
 import android.os.Bundle;
-import android.text.InputType;
-import android.widget.CheckBox;
-import android.widget.EditText;
+import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.widget.NestedScrollView;
+
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.slider.Slider;
+import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import org.json.JSONObject;
 
@@ -17,34 +25,36 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class PlacesActivity extends Activity {
-    private LinearLayout list;
+public class PlacesActivity extends AppCompatActivity {
+    private View root;
+    private LinearLayout list, empty;
+    private ExtendedFloatingActionButton fab;
     private volatile Location here;
     private final ExecutorService ex = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        setTitle("Plekken");
-        ScrollView sv = new ScrollView(this);
-        LinearLayout root = U.vbox(this);
-        int p = U.dp(this, 16);
-        root.setPadding(p, p, p, U.dp(this, 40));
-        sv.addView(root);
-
-        root.addView(U.muted(this, "Een plek is een punt met een straal eromheen. Ga op de plek staan en tik op de knop. "
-                + "Koppel er ook je wifi aan: binnenshuis werkt dat betrouwbaarder dan gps.", 13));
-        root.addView(U.button(this, "+ Plek op mijn huidige locatie", v -> addHere()), U.marginTop(this, 12));
-        list = U.vbox(this);
-        root.addView(list);
-        setContentView(sv);
+        setContentView(R.layout.activity_places);
+        root = findViewById(R.id.root);
+        list = findViewById(R.id.list);
+        empty = findViewById(R.id.empty);
+        fab = findViewById(R.id.fab);
+        MaterialToolbar toolbar = findViewById(R.id.toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
+        fab.setOnClickListener(v -> addHere());
+        NestedScrollView scroll = findViewById(R.id.scroll);
+        scroll.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener) (v, x, y, ox, oy) -> {
+            if (y > oy + 6) fab.shrink();
+            else if (y < oy - 6) fab.extend();
+        });
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         render();
-        if (Locator.hasPermission(this)) {
+        if (Locator.hasPermission(this) && !Sync.offline) {
             ex.execute(() -> {
                 here = Locator.get(getApplicationContext(), 15_000);
                 runOnUiThread(this::render);
@@ -52,28 +62,34 @@ public class PlacesActivity extends Activity {
         }
     }
 
+    private void snack(String s) {
+        Snackbar.make(root, s, Snackbar.LENGTH_LONG).setAnchorView(fab).show();
+    }
+
     private void render() {
         if (isDestroyed()) return;
         list.removeAllViews();
         List<Place> ps = Store.places(this);
-        if (ps.isEmpty()) {
-            TextView t = U.text(this, "Nog geen plekken.", 15);
-            t.setPadding(0, U.dp(this, 20), 0, 0);
-            list.addView(t);
-        }
+        empty.setVisibility(ps.isEmpty() ? View.VISIBLE : View.GONE);
         Location l = here;
         for (Place pl : ps) {
-            LinearLayout card = U.card(this);
-            card.addView(U.bold(this, pl.name, 18));
-            StringBuilder sb = new StringBuilder("Straal " + pl.radius + " m");
-            if (pl.wifi != null) sb.append(" · wifi: ").append(pl.wifi);
+            View card = getLayoutInflater().inflate(R.layout.item_place, list, false);
+            ((TextView) card.findViewById(R.id.name)).setText(pl.name);
+            String sub = "Straal " + pl.radius + " m" + (pl.wifi != null ? " · wifi " + pl.wifi : "");
+            ((TextView) card.findViewById(R.id.subtitle)).setText(sub);
+            TextView status = card.findViewById(R.id.status);
             if (l != null) {
                 float[] d = new float[1];
                 Location.distanceBetween(l.getLatitude(), l.getLongitude(), pl.lat, pl.lng, d);
-                sb.append("\nJe bent nu ").append(U.distance(d[0])).append(" hiervandaan")
-                        .append(d[0] <= pl.radius ? " (binnen de straal)" : "");
+                boolean inside = d[0] <= pl.radius;
+                status.setText(inside ? "Je bent hier" : U.distance(d[0]) + " hiervandaan");
+                if (!inside) {
+                    status.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                            U.color(card, com.google.android.material.R.attr.colorSurfaceContainerHighest)));
+                    status.setTextColor(U.color(card, com.google.android.material.R.attr.colorOnSurfaceVariant));
+                }
+                status.setVisibility(View.VISIBLE);
             }
-            card.addView(U.muted(this, sb.toString(), 13));
             card.setOnClickListener(v -> placeDialog(pl, here, null));
             list.addView(card);
         }
@@ -81,84 +97,83 @@ public class PlacesActivity extends Activity {
 
     private void addHere() {
         if (!Locator.hasPermission(this)) {
-            U.toast(this, "Geef eerst toestemming voor locatie (zie het hoofdscherm)");
+            snack("Sta eerst locatie toe (zie het hoofdscherm)");
             return;
         }
-        U.toast(this, "Locatie bepalen…");
+        fab.setEnabled(false);
+        fab.setText("Locatie bepalen…");
         ex.execute(() -> {
             Location l = Locator.get(getApplicationContext(), 25_000);
             String ssid = ConditionChecker.wifiState(getApplicationContext()).ssid;
             here = l;
             runOnUiThread(() -> {
-                if (l == null) U.toast(this, "Kon je locatie niet bepalen. Staat locatie aan?");
+                if (isDestroyed()) return;
+                fab.setEnabled(true);
+                fab.setText("Plek hier");
+                if (l == null) snack("Kon je locatie niet bepalen. Staat locatie aan?");
                 else placeDialog(null, l, ssid);
             });
         });
     }
 
+    private static int snap(int r) {
+        int v = Math.round(r / 25f) * 25;
+        return Math.max(25, Math.min(2000, v));
+    }
+
     private void placeDialog(Place existing, Location loc, String ssid) {
-        LinearLayout form = U.vbox(this);
-        int p = U.dp(this, 20);
-        form.setPadding(p, U.dp(this, 8), p, 0);
+        View form = getLayoutInflater().inflate(R.layout.dialog_place, null);
+        TextInputLayout nameLayout = form.findViewById(R.id.nameLayout);
+        TextInputEditText name = form.findViewById(R.id.name);
+        TextInputEditText wifi = form.findViewById(R.id.wifi);
+        TextInputLayout wifiLayout = form.findViewById(R.id.wifiLayout);
+        Slider radius = form.findViewById(R.id.radius);
+        TextView radiusValue = form.findViewById(R.id.radiusValue);
+        MaterialSwitch move = form.findViewById(R.id.move);
+        TextView acc = form.findViewById(R.id.accuracy);
 
-        EditText name = new EditText(this);
-        name.setHint("Naam, bijvoorbeeld Thuis");
-        name.setSingleLine(true);
         if (existing != null) name.setText(existing.name);
-        form.addView(name);
+        String w = existing != null ? existing.wifi : ssid;
+        wifi.setText(w == null ? "" : w);
+        if (existing == null && ssid != null) wifiLayout.setHelperText("Je bent nu verbonden met dit netwerk");
 
-        form.addView(U.muted(this, "Straal in meters", 12), U.marginTop(this, 8));
-        EditText radius = new EditText(this);
-        radius.setInputType(InputType.TYPE_CLASS_NUMBER);
-        radius.setText(String.valueOf(existing != null ? existing.radius : 150));
-        form.addView(radius);
+        radius.setValue(snap(existing != null ? existing.radius : 150));
+        radiusValue.setText((int) radius.getValue() + " m");
+        radius.addOnChangeListener((s, v, u) -> radiusValue.setText((int) v + " m"));
 
-        form.addView(U.muted(this, "Wifi-netwerk op deze plek (mag leeg)", 12), U.marginTop(this, 8));
-        EditText wifi = new EditText(this);
-        wifi.setSingleLine(true);
-        wifi.setText(existing != null ? (existing.wifi == null ? "" : existing.wifi) : (ssid == null ? "" : ssid));
-        form.addView(wifi);
-
-        CheckBox move = new CheckBox(this);
-        if (existing != null && loc != null) {
-            move.setText("Verplaats naar waar ik nu ben");
-            form.addView(move, U.marginTop(this, 8));
-        }
+        if (existing != null && loc != null) move.setVisibility(View.VISIBLE);
         if (existing == null && loc != null) {
-            form.addView(U.muted(this, "Nauwkeurigheid van je locatie: ±" + Math.round(loc.getAccuracy()) + " m", 12),
-                    U.marginTop(this, 8));
+            acc.setText("Nauwkeurigheid van je locatie: ±" + Math.round(loc.getAccuracy()) + " m");
+            acc.setVisibility(View.VISIBLE);
         }
 
-        AlertDialog.Builder dlg = new AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder b = new MaterialAlertDialogBuilder(this)
                 .setTitle(existing == null ? "Nieuwe plek" : existing.name)
                 .setView(form)
-                .setPositiveButton("Opslaan", (d, w) -> {
-                    String n = name.getText().toString().trim();
-                    if (n.isEmpty()) {
-                        U.toast(this, "Geef de plek een naam");
-                        return;
-                    }
-                    int r;
-                    try {
-                        r = Integer.parseInt(radius.getText().toString().trim());
-                    } catch (NumberFormatException e) {
-                        r = 150;
-                    }
-                    r = Math.max(20, Math.min(5000, r));
-                    String wf = wifi.getText().toString().trim();
-                    JSONObject body = U.json("name", n, "radius_m", r, "wifi_ssid", wf.isEmpty() ? JSONObject.NULL : wf);
-                    try {
-                        if (existing == null || move.isChecked()) {
-                            body.put("lat", loc.getLatitude());
-                            body.put("lng", loc.getLongitude());
-                        }
-                    } catch (Exception ignored) {
-                    }
-                    save(existing, body);
-                })
+                .setPositiveButton("Opslaan", null)
                 .setNegativeButton("Annuleren", null);
-        if (existing != null) dlg.setNeutralButton("Verwijderen", (d, w) -> delete(existing));
-        dlg.show();
+        if (existing != null) b.setNeutralButton("Verwijderen", (d, x) -> delete(existing));
+        AlertDialog dlg = b.show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x -> {
+            String n = name.getText() == null ? "" : name.getText().toString().trim();
+            if (n.isEmpty()) {
+                nameLayout.setError("Geef de plek een naam");
+                return;
+            }
+            String wf = wifi.getText() == null ? "" : wifi.getText().toString().trim();
+            JSONObject body = U.json("name", n, "radius_m", (int) radius.getValue(),
+                    "wifi_ssid", wf.isEmpty() ? JSONObject.NULL : wf);
+            try {
+                if (existing == null || move.isChecked()) {
+                    body.put("lat", loc.getLatitude());
+                    body.put("lng", loc.getLongitude());
+                }
+            } catch (Exception ignored) {
+            }
+            dlg.dismiss();
+            save(existing, body);
+        });
+        if (existing == null) name.requestFocus();
     }
 
     private void save(Place existing, JSONObject body) {
@@ -168,26 +183,30 @@ public class PlacesActivity extends Activity {
                 else Supa.updatePlace(existing.id, body);
                 Sync.run(getApplicationContext());
                 runOnUiThread(() -> {
-                    U.toast(this, "Plek opgeslagen");
+                    snack(body.optString("name") + " opgeslagen");
                     render();
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> U.toast(this, "Opslaan mislukt: " + e.getMessage()));
+                runOnUiThread(() -> snack("Opslaan mislukt: " + e.getMessage()));
             }
         });
     }
 
     private void delete(Place pl) {
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
+                .setIcon(R.drawable.ic_delete)
                 .setTitle(pl.name + " verwijderen?")
                 .setMessage("Wekkers die deze plek gebruiken gaan dan voor de zekerheid altijd af.")
                 .setPositiveButton("Verwijderen", (d, w) -> ex.execute(() -> {
                     try {
                         Supa.deletePlace(pl.id);
                         Sync.run(getApplicationContext());
-                        runOnUiThread(this::render);
+                        runOnUiThread(() -> {
+                            snack(pl.name + " verwijderd");
+                            render();
+                        });
                     } catch (Exception e) {
-                        runOnUiThread(() -> U.toast(this, "Verwijderen mislukt: " + e.getMessage()));
+                        runOnUiThread(() -> snack("Verwijderen mislukt: " + e.getMessage()));
                     }
                 }))
                 .setNegativeButton("Annuleren", null)
