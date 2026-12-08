@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.datepicker.MaterialDatePicker;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.snackbar.Snackbar;
@@ -72,9 +73,11 @@ public class EditAlarmActivity extends AppCompatActivity {
         toolbar.setTitle(isNew ? "Nieuwe wekker" : "Wekker bewerken");
         toolbar.setNavigationOnClickListener(v -> close());
         toolbar.getMenu().findItem(R.id.action_delete).setVisible(!isNew);
+        toolbar.getMenu().findItem(R.id.action_copy).setVisible(!isNew);
         toolbar.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == R.id.action_save) save();
             else if (item.getItemId() == R.id.action_delete) delete();
+            else if (item.getItemId() == R.id.action_copy) duplicate();
             return true;
         });
 
@@ -229,6 +232,19 @@ public class EditAlarmActivity extends AppCompatActivity {
                 return not ? "Overgeslagen als de telefoon aan de oplader ligt" : "Handig: alleen 's nachts thuis aan de lader";
             case "calendar":
                 return not ? "Overgeslagen als er vandaag iets in je agenda staat" : "Kijkt in alle agenda's op je telefoon";
+            case "weather":
+                return "frost".equals(c.optString("kind")) ? "Temperatuur rond of onder 0 \u00b0C, op je locatie"
+                        : "Regen nu of in de komende 3 uur, op je locatie";
+            case "holiday": {
+                String h = Holidays.name(java.time.LocalDate.now());
+                return h != null ? "Vandaag is het " + h : "Nieuwjaar, Pasen, Koningsdag, Hemelvaart, Pinksteren, Kerst";
+            }
+            case "period":
+                return not ? "Gaat in deze periode niet af" : "Gaat alleen in deze periode af";
+            case "week": {
+                int w = java.time.LocalDate.now().get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+                return "Deze week is week " + w + (w % 2 == 0 ? " (even)" : " (oneven)");
+            }
             default:
                 return "";
         }
@@ -238,24 +254,37 @@ public class EditAlarmActivity extends AppCompatActivity {
         BottomSheetDialog sheet = new BottomSheetDialog(this);
         View v = getLayoutInflater().inflate(R.layout.sheet_add_condition, null);
         MaterialButtonToggleGroup mode = v.findViewById(R.id.mode);
-        View[] opts = {v.findViewById(R.id.optPlace), v.findViewById(R.id.optWifi),
-                v.findViewById(R.id.optCharging), v.findViewById(R.id.optCalendar)};
-        int[] icons = {R.drawable.ic_place, R.drawable.ic_wifi, R.drawable.ic_battery, R.drawable.ic_event};
+        LinearLayout box = v.findViewById(R.id.options);
+        int[] icons = {R.drawable.ic_place, R.drawable.ic_wifi, R.drawable.ic_battery, R.drawable.ic_event,
+                R.drawable.ic_water_drop, R.drawable.ic_flag, R.drawable.ic_date_range, R.drawable.ic_repeat};
+        View[] opts = new View[icons.length];
+        for (int i = 0; i < icons.length; i++) {
+            opts[i] = getLayoutInflater().inflate(R.layout.item_row, box, false);
+            ((ImageView) opts[i].findViewById(R.id.icon)).setImageResource(icons[i]);
+            box.addView(opts[i]);
+        }
         Runnable label = () -> {
             boolean not = mode.getCheckedButtonId() == R.id.modeNo;
             String[][] t = not ? new String[][]{
-                    {"Ik ben níet op een plek", "Bijvoorbeeld: niet thuis"},
-                    {"Ik ben níet op een wifi-netwerk", "Bijvoorbeeld: niet op het wifi van je werk"},
-                    {"Telefoon ligt níet aan de oplader", "Bijvoorbeeld: alleen als je onderweg bent"},
-                    {"Ik heb vandaag géén afspraak", "Eventueel met een woord in de titel"}
+                    {"Ik ben n\u00edet op een plek", "Bijvoorbeeld: niet thuis"},
+                    {"Ik ben n\u00edet op een wifi-netwerk", "Bijvoorbeeld: niet op het wifi van je werk"},
+                    {"Telefoon ligt n\u00edet aan de oplader", "Bijvoorbeeld: alleen als je onderweg bent"},
+                    {"Ik heb vandaag g\u00e9\u00e9n afspraak", "Eventueel met een woord in de titel"},
+                    {"Het regent of vriest n\u00edet", "Bijvoorbeeld: alleen bij fietsweer"},
+                    {"Het is vandaag g\u00e9\u00e9n feestdag", "Uitslapen op Pasen, Koningsdag, Kerst\u2026"},
+                    {"Vandaag valt n\u00edet in een periode", "Bijvoorbeeld: niet tijdens je vakantie"},
+                    {"Even of oneven week", "Voor roosters die om de week wisselen"}
             } : new String[][]{
                     {"Ik ben op een plek", "Bijvoorbeeld: alleen als ik thuis ben"},
                     {"Ik ben op een wifi-netwerk", "Werkt binnenshuis vaak beter dan gps"},
                     {"Telefoon ligt aan de oplader", "Dan lig je waarschijnlijk in bed"},
-                    {"Ik heb vandaag een afspraak", "Eventueel met een woord in de titel"}
+                    {"Ik heb vandaag een afspraak", "Eventueel met een woord in de titel"},
+                    {"Het regent of vriest", "Bijvoorbeeld: eerder op als je moet krabben"},
+                    {"Het is vandaag een feestdag", "Nederlandse feestdagen"},
+                    {"Vandaag valt in een periode", "Bijvoorbeeld: alleen tijdens een stage"},
+                    {"Even of oneven week", "Voor roosters die om de week wisselen"}
             };
-            for (int i = 0; i < 4; i++) {
-                ((ImageView) opts[i].findViewById(R.id.icon)).setImageResource(icons[i]);
+            for (int i = 0; i < opts.length; i++) {
                 ((TextView) opts[i].findViewById(R.id.title)).setText(t[i][0]);
                 ((TextView) opts[i].findViewById(R.id.subtitle)).setText(t[i][1]);
             }
@@ -264,7 +293,7 @@ public class EditAlarmActivity extends AppCompatActivity {
         mode.addOnButtonCheckedListener((g, id, checked) -> {
             if (checked) label.run();
         });
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < opts.length; i++) {
             final int which = i;
             opts[i].setOnClickListener(x -> {
                 boolean not = mode.getCheckedButtonId() == R.id.modeNo;
@@ -299,6 +328,40 @@ public class EditAlarmActivity extends AppCompatActivity {
                             add(c);
                         });
                 break;
+            case 4: {
+                String[] kinds = not ? new String[]{"Droog weer (geen regen)", "Geen vorst"}
+                        : new String[]{"Regen", "Vorst (rond of onder 0 \u00b0C)"};
+                new MaterialAlertDialogBuilder(this).setTitle(not ? "Alleen als het\u2026" : "Alleen bij\u2026")
+                        .setItems(kinds, (d, w) -> add(U.json("type", "weather", "kind", w == 0 ? "rain" : "frost", "not", not)))
+                        .show();
+                break;
+            }
+            case 5:
+                add(U.json("type", "holiday", "not", not));
+                break;
+            case 6: {
+                MaterialDatePicker<androidx.core.util.Pair<Long, Long>> p = MaterialDatePicker.Builder.dateRangePicker()
+                        .setTitleText(not ? "Niet in deze periode" : "Alleen in deze periode")
+                        .setPositiveButtonText("Kiezen")
+                        .build();
+                p.addOnPositiveButtonClickListener(sel -> {
+                    if (sel == null || sel.first == null || sel.second == null) return;
+                    String from = java.time.Instant.ofEpochMilli(sel.first).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
+                    String to = java.time.Instant.ofEpochMilli(sel.second).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
+                    add(U.json("type", "period", "from", from, "to", to, "not", not));
+                });
+                p.show(getSupportFragmentManager(), "period");
+                break;
+            }
+            case 7: {
+                int w = java.time.LocalDate.now().get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+                String[] opts = {"Even weken" + (w % 2 == 0 ? " (nu: week " + w + ")" : ""),
+                        "Oneven weken" + (w % 2 == 1 ? " (nu: week " + w + ")" : "")};
+                new MaterialAlertDialogBuilder(this).setTitle("Alleen in\u2026")
+                        .setItems(opts, (d, i) -> add(U.json("type", "week", "parity", i == 0 ? "even" : "odd")))
+                        .show();
+                break;
+            }
         }
     }
 
@@ -401,6 +464,31 @@ public class EditAlarmActivity extends AppCompatActivity {
                     busy = false;
                     Snackbar.make(root, "Opslaan mislukt: " + e.getMessage(), Snackbar.LENGTH_LONG)
                             .setAction("Opnieuw", v -> save()).show();
+                });
+            }
+        });
+    }
+
+    /** Maakt een kopie met dezelfde instellingen (zoals ze nu op het scherm staan). */
+    private void duplicate() {
+        if (busy) return;
+        busy = true;
+        Alarm x = collect();
+        ex.execute(() -> {
+            try {
+                JSONObject body = x.toJson();
+                body.put("label", x.label + " (kopie)");
+                body.put("enabled", true);
+                Supa.insertAlarm(body);
+                Sync.run(getApplicationContext());
+                runOnUiThread(() -> {
+                    U.toast(this, "Kopie gemaakt");
+                    finish();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    busy = false;
+                    Snackbar.make(root, "Kopi\u00ebren mislukt: " + e.getMessage(), Snackbar.LENGTH_LONG).show();
                 });
             }
         });

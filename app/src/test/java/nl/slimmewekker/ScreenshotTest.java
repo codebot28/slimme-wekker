@@ -26,6 +26,7 @@ import org.robolectric.shadows.ShadowDialog;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -68,12 +69,17 @@ public class ScreenshotTest {
                         .put("match", "all").put("snooze_minutes", 9).put("created_by", "app")
                         .put("conditions", new JSONArray()
                                 .put(new JSONObject().put("type", "place").put("place", "Thuis"))
-                                .put(new JSONObject().put("type", "calendar").put("keyword", "kantoor"))))
+                                .put(new JSONObject().put("type", "calendar").put("keyword", "kantoor"))
+                                .put(new JSONObject().put("type", "holiday").put("not", true))
+                                .put(new JSONObject().put("type", "period").put("from", "2026-12-19")
+                                        .put("to", "2027-01-03").put("not", true))))
                 .put(new JSONObject().put("id", "a2").put("label", "Sporten").put("alarm_time", "08:30")
                         .put("days", new JSONArray().put(6)).put("enabled", true).put("match", "all")
                         .put("created_by", "claude")
+                        .put("skip_date", LocalDate.now().plusDays(4).toString())
                         .put("conditions", new JSONArray()
-                                .put(new JSONObject().put("type", "charging").put("not", true))))
+                                .put(new JSONObject().put("type", "weather").put("kind", "rain").put("not", true))
+                                .put(new JSONObject().put("type", "week").put("parity", "odd"))))
                 .put(new JSONObject().put("id", "a3").put("label", "Vliegtuig").put("alarm_time", "04:10")
                         .put("days", new JSONArray()).put("alarm_date", "2026-12-19").put("enabled", false)
                         .put("match", "all").put("created_by", "claude").put("conditions", new JSONArray()));
@@ -81,7 +87,7 @@ public class ScreenshotTest {
         ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
         JSONObject sched = new JSONObject()
                 .put("a1", now.plusDays(1).with(LocalTime.of(6, 45)).toInstant().toEpochMilli())
-                .put("a2", now.plusDays(4).with(LocalTime.of(8, 30)).toInstant().toEpochMilli());
+                .put("a2", now.plusDays(11).with(LocalTime.of(8, 30)).toInstant().toEpochMilli());
         Store.setScheduled(app, sched);
         Store.setSync(app, System.currentTimeMillis() - 120_000, null);
     }
@@ -111,6 +117,8 @@ public class ScreenshotTest {
         seed(true);
         MainActivity main = start(MainActivity.class, new Intent(app, MainActivity.class));
         shoot("2_hoofdscherm" + suffix, main.getWindow().getDecorView());
+        main.findViewById(R.id.topBox).setVisibility(View.GONE);
+        shoot("2b_lijst" + suffix, main.getWindow().getDecorView());
 
         SettingsActivity settings = start(SettingsActivity.class, new Intent(app, SettingsActivity.class));
         shoot("8_instellingen" + suffix, settings.getWindow().getDecorView());

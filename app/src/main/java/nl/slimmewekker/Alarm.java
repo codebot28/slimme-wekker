@@ -25,6 +25,8 @@ final class Alarm {
     String note;
     String createdBy = "app";
     String updatedAt = "";
+    /** Op deze datum gaat een herhalende wekker één keer niet af. */
+    LocalDate skipDate;
 
     static Alarm fromJson(JSONObject o) {
         Alarm a = new Alarm();
@@ -44,6 +46,12 @@ final class Alarm {
         }
         String ds = U.str(o, "alarm_date");
         a.date = ds == null || ds.isEmpty() ? null : LocalDate.parse(ds);
+        String sk = U.str(o, "skip_date");
+        try {
+            a.skipDate = sk == null || sk.isEmpty() ? null : LocalDate.parse(sk);
+        } catch (Exception e) {
+            a.skipDate = null;
+        }
         a.enabled = o.optBoolean("enabled", true);
         a.match = "any".equals(U.str(o, "match")) ? "any" : "all";
         JSONArray c = o.optJSONArray("conditions");
@@ -89,9 +97,10 @@ final class Alarm {
         if (!enabled) return null;
         LocalTime t = LocalTime.of(hour, minute);
         if (!days.isEmpty()) {
-            for (int i = 0; i <= 7; i++) {
+            for (int i = 0; i <= 14; i++) {
                 LocalDate d = now.toLocalDate().plusDays(i);
                 if (!days.contains(d.getDayOfWeek().getValue())) continue;
+                if (d.equals(skipDate)) continue;
                 ZonedDateTime c = ZonedDateTime.of(d, t, now.getZone());
                 if (c.isAfter(now)) return c;
             }

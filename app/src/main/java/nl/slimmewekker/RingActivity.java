@@ -58,8 +58,8 @@ public class RingActivity extends AppCompatActivity {
             finish();
         });
         findViewById(R.id.stop).setOnClickListener(v -> {
-            send(AlarmService.ACTION_STOP);
-            finish();
+            if (Store.mathStop(this)) askSum();
+            else stop();
         });
 
         View bell = findViewById(R.id.bell);
@@ -89,6 +89,51 @@ public class RingActivity extends AppCompatActivity {
         handler.removeCallbacks(watch);
         pulse.cancel();
         super.onPause();
+    }
+
+    private void stop() {
+        send(AlarmService.ACTION_STOP);
+        finish();
+    }
+
+    /** Eerst een rekensom, zodat je echt wakker bent. Snoozen kan altijd zonder. */
+    private void askSum() {
+        java.util.Random r = new java.util.Random();
+        int x = 12 + r.nextInt(78), y = 12 + r.nextInt(78);
+        boolean plus = r.nextBoolean() || x == y;
+        if (!plus && y > x) {
+            int t = x;
+            x = y;
+            y = t;
+        }
+        final int answer = plus ? x + y : x - y;
+        View v = getLayoutInflater().inflate(R.layout.dialog_text, null);
+        com.google.android.material.textfield.TextInputLayout lay = v.findViewById(R.id.inputLayout);
+        com.google.android.material.textfield.TextInputEditText in = v.findViewById(R.id.input);
+        lay.setHint("Antwoord");
+        lay.setEndIconMode(com.google.android.material.textfield.TextInputLayout.END_ICON_NONE);
+        in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        androidx.appcompat.app.AlertDialog dlg = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(x + (plus ? " + " : " − ") + y + " = ?")
+                .setView(v)
+                .setPositiveButton("Stop", null)
+                .setNegativeButton("Terug", null)
+                .show();
+        dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(b -> {
+            String s = in.getText() == null ? "" : in.getText().toString().trim();
+            try {
+                if (Integer.parseInt(s) == answer) {
+                    dlg.dismiss();
+                    stop();
+                    return;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+            lay.setError("Niet goed, probeer het nog eens");
+            in.setText("");
+        });
+        in.requestFocus();
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
     }
 
     private void send(String action) {

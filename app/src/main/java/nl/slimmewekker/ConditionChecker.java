@@ -87,6 +87,34 @@ final class ConditionChecker {
             if (wifi == null) wifi = wifiState(c);
             return wifi;
         }
+
+        private Weather.Now weather;
+        private String weatherError;
+
+        /** Weer op je huidige locatie, of anders bij je eerste plek. */
+        Weather.Now weather() {
+            if (weather != null || weatherError != null) return weather;
+            double lat, lng;
+            Location l = location();
+            if (l != null) {
+                lat = l.getLatitude();
+                lng = l.getLongitude();
+            } else {
+                java.util.List<Place> ps = Store.places(c);
+                if (ps.isEmpty()) {
+                    weatherError = "locatie onbekend";
+                    return null;
+                }
+                lat = ps.get(0).lat;
+                lng = ps.get(0).lng;
+            }
+            try {
+                weather = Weather.fetch(lat, lng);
+            } catch (Exception e) {
+                weatherError = "weer niet op te halen (" + e.getMessage() + ")";
+            }
+            return weather;
+        }
     }
 
     static Result evaluate(Context c, Alarm a) {
@@ -157,6 +185,36 @@ final class ConditionChecker {
             case "calendar": {
                 String k = U.str(c, "keyword");
                 return calendar(f.c, k == null ? "" : k.trim());
+            }
+            case "holiday": {
+                String name = Holidays.name(LocalDate.now());
+                return new Check(name != null, name != null ? "vandaag is het " + name : "vandaag is geen feestdag");
+            }
+            case "week": {
+                int w = LocalDate.now().get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+                boolean even = w % 2 == 0;
+                boolean wantEven = !"odd".equals(U.str(c, "parity"));
+                return new Check(even == wantEven, "het is week " + w + (even ? " (even)" : " (oneven)"));
+            }
+            case "period": {
+                LocalDate from, to;
+                try {
+                    from = LocalDate.parse(U.str(c, "from"));
+                    to = LocalDate.parse(U.str(c, "to"));
+                } catch (Exception e) {
+                    return new Check(null, "periode niet goed ingevuld");
+                }
+                LocalDate t = LocalDate.now();
+                boolean in = !t.isBefore(from) && !t.isAfter(to);
+                return new Check(in, in ? "vandaag valt in deze periode" : "vandaag valt buiten deze periode");
+            }
+            case "weather": {
+                Weather.Now w = f.weather();
+                if (w == null) return new Check(null, f.weatherError);
+                String temp = String.format(Locale.ROOT, "%.0f", w.temperature).replace("-0", "0") + " °C";
+                if ("frost".equals(U.str(c, "kind")))
+                    return new Check(w.frost(), (w.frost() ? "het vriest, " : "geen vorst, ") + temp);
+                return new Check(w.rain(), (w.rain() ? "regen" : "droog") + " (kans " + w.maxChanceNext3h + "%, " + temp + ")");
             }
             default:
                 return new Check(null, "onbekend type \"" + type + "\"");

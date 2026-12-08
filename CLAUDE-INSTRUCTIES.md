@@ -27,6 +27,14 @@ Ik maak plekken meestal zelf in de app aan. Vraag eerst welke plekken er zijn (`
   - `{"type":"wifi","ssid":"MijnWifi"}`: verbonden met dat wifi-netwerk
   - `{"type":"charging"}`: telefoon ligt aan de oplader
   - `{"type":"calendar","keyword":"werk"}`: vandaag een afspraak in mijn agenda (keyword is optioneel)
+  - `{"type":"weather","kind":"rain"}`: het regent nu of de komende 3 uur (`"kind":"frost"` = het vriest, rond of onder 0 °C).
+    Met `"not": true` wordt het "droog weer" of "geen vorst". Het weer komt van Open-Meteo op mijn locatie (afgerond op ~1 km).
+  - `{"type":"holiday"}`: vandaag is een Nederlandse feestdag (Nieuwjaar, Pasen, Koningsdag, Bevrijdingsdag in lustrumjaren,
+    Hemelvaart, Pinksteren, Kerst). Meestal met `"not": true`: "niet op feestdagen".
+  - `{"type":"period","from":"2026-12-20","to":"2027-01-04"}`: vandaag valt in die periode (beide dagen tellen mee).
+    Met `"not": true` = "niet in mijn vakantie".
+  - `{"type":"week","parity":"even"}`: alleen in even weken (ISO-weeknummer); `"odd"` = oneven weken. Handig voor om-de-week-roosters.
+- `skip_date` date: de wekker slaat die ene dag over en gaat daarna weer gewoon af. Zet terug op `null` om het ongedaan te maken.
 - `snooze_minutes` (standaard 5), `note` (optioneel)
 - `created_by`: zet dit op 'claude'
 
@@ -48,8 +56,25 @@ values ('Bellen', '09:30', '{}', current_date + 1, '[{"type":"place","place":"Ka
 insert into alarms (label, alarm_time, days, conditions, created_by)
 values ('Weekend', '10:00', '{6,7}', '[{"type":"calendar"}]', 'claude');
 
+-- Werkdagen 07:00, maar niet op feestdagen en niet in mijn kerstvakantie
+insert into alarms (label, alarm_time, days, conditions, created_by)
+values ('Werk', '07:00', '{1,2,3,4,5}',
+  '[{"type":"holiday","not":true},{"type":"period","from":"2026-12-19","to":"2027-01-03","not":true}]', 'claude');
+
+-- Fietsen: 06:45 op werkdagen, alleen als het droog is
+insert into alarms (label, alarm_time, days, conditions, created_by)
+values ('Fietsen', '06:45', '{1,2,3,4,5}', '[{"type":"weather","kind":"rain","not":true}]', 'claude');
+
+-- Om de week op maandag (oneven weken)
+insert into alarms (label, alarm_time, days, conditions, created_by)
+values ('Sporten', '19:00', '{1}', '[{"type":"week","parity":"odd"}]', 'claude');
+
+-- "Sla de wekker Werk morgen over" / weer ongedaan maken
+update alarms set skip_date = current_date + 1 where label = 'Werk';
+update alarms set skip_date = null where label = 'Werk';
+
 -- Overzicht
-select label, alarm_time, days, alarm_date, enabled, match, conditions from alarms order by alarm_time;
+select label, alarm_time, days, alarm_date, skip_date, enabled, match, conditions from alarms order by alarm_time;
 ```
 
 De database controleert de voorwaarden: een onbekende plek of een fout type geeft meteen een foutmelding met de bestaande plekken.

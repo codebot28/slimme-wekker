@@ -284,16 +284,18 @@ public class AlarmService extends Service {
                 new Intent(this, AlarmService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent snooze = PendingIntent.getService(this, 3,
                 new Intent(this, AlarmService.class).setAction(ACTION_SNOOZE), PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, App.CH_ALARM)
+        Notification.Builder nb = new Notification.Builder(this, App.CH_ALARM);
+        // Met de rekensom aan kan stoppen alleen via het wekkerscherm.
+        if (!Store.mathStop(this)) nb.addAction(new Notification.Action.Builder((Icon) null, "Stop", stop).build());
+        return nb
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(ringingLabel == null ? "Wekker" : ringingLabel)
-                .setContentText("Tik om de wekker te openen")
+                .setContentText(Store.mathStop(this) ? "Tik om te stoppen of te snoozen" : "Tik om de wekker te openen")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setOngoing(true)
                 .setFullScreenIntent(full, true)
                 .setContentIntent(full)
-                .addAction(new Notification.Action.Builder((Icon) null, "Stop", stop).build())
                 .addAction(new Notification.Action.Builder((Icon) null, "Snooze " + ringingSnooze + " min", snooze).build())
                 .build();
     }

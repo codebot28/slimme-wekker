@@ -90,6 +90,21 @@ final class U {
                 return (not ? "Geen afspraak" : "Afspraak") + " vandaag"
                         + (k.isEmpty() ? "" : " met “" + k + "”");
             }
+            case "holiday":
+                return not ? "Geen feestdag" : "Feestdag";
+            case "week": {
+                boolean even = !"odd".equals(str(c, "parity"));
+                return not ? "Niet in " + (even ? "even weken" : "oneven weken") : (even ? "Even weken" : "Oneven weken");
+            }
+            case "period": {
+                String p = period(str(c, "from"), str(c, "to"));
+                return not ? "Niet " + p : cap(p);
+            }
+            case "weather": {
+                boolean frost = "frost".equals(str(c, "kind"));
+                if (frost) return not ? "Geen vorst" : "Vorst";
+                return not ? "Droog weer" : "Regen";
+            }
             default:
                 return "Onbekend: " + t;
         }
@@ -101,7 +116,21 @@ final class U {
             case "wifi": return R.drawable.ic_wifi;
             case "charging": return R.drawable.ic_battery;
             case "calendar": return R.drawable.ic_event;
+            case "holiday": return R.drawable.ic_flag;
+            case "week": return R.drawable.ic_repeat;
+            case "period": return R.drawable.ic_date_range;
+            case "weather": return R.drawable.ic_water_drop;
             default: return R.drawable.ic_alarm;
+        }
+    }
+
+    /** "van 20 dec t/m 4 jan" */
+    static String period(String from, String to) {
+        try {
+            DateTimeFormatter f = DateTimeFormatter.ofPattern("d MMM", NL);
+            return "van " + LocalDate.parse(from).format(f) + " t/m " + LocalDate.parse(to).format(f);
+        } catch (Exception e) {
+            return "in een periode";
         }
     }
 

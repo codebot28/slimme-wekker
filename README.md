@@ -1,7 +1,10 @@
 # Slimme Wekker
 
 Android-wekker die alleen afgaat als jouw voorwaarden kloppen: op (of juist niet op) een plek,
-op een wifi-netwerk, aan de oplader, of met een afspraak in je agenda. Claude kan wekkers zetten via Supabase.
+op een wifi-netwerk, aan de oplader, met een afspraak in je agenda, bij regen of vorst, op feestdagen,
+in een periode (zoals je vakantie) of in even/oneven weken. Claude kan wekkers zetten via Supabase.
+
+Verder: een wekker één keer overslaan, wekkers dupliceren, en optioneel een rekensom om de wekker te stoppen.
 
 ## Installeren op je telefoon
 

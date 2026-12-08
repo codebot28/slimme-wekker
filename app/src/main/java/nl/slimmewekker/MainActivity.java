@@ -39,6 +39,10 @@ import com.google.android.material.textfield.TextInputLayout;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -215,10 +219,28 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        MaterialButton skip = card.findViewById(R.id.skip);
+        boolean skipping = a.skipDate != null && !a.skipDate.isBefore(LocalDate.now());
         if (!a.enabled) {
             nextRow.setVisibility(View.GONE);
         } else if (sched.has(a.id)) {
-            next.setText(U.next(sched.optLong(a.id)));
+            long t = sched.optLong(a.id);
+            if (skipping) {
+                next.setText(U.cap(a.skipDate.format(DateTimeFormatter.ofPattern("EEE d MMM", U.NL)))
+                        + " overgeslagen" + (t > 0 ? " · daarna "
+                        + Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault())
+                                .format(DateTimeFormatter.ofPattern("EEE d MMM", U.NL)) : ""));
+                skip.setText("Toch afgaan");
+            } else {
+                next.setText(U.next(t));
+                skip.setText("Overslaan");
+            }
+            // Eenmalige wekkers zet je gewoon uit; overslaan is voor herhalende.
+            if (!a.isOneOff()) {
+                skip.setVisibility(View.VISIBLE);
+                LocalDate day = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalDate();
+                skip.setOnClickListener(v -> setSkip(a, skipping ? null : day));
+            }
         } else {
             next.setText("Niet meer gepland");
         }
@@ -237,6 +259,26 @@ public class MainActivity extends AppCompatActivity {
         });
         card.setOnClickListener(v -> startActivity(new Intent(this, EditAlarmActivity.class).putExtra("id", a.id)));
         return card;
+    }
+
+    /** Sla de wekker op één dag over (of zet dat terug met null). */
+    private void setSkip(Alarm a, LocalDate day) {
+        LocalDate before = a.skipDate;
+        Store.patchLocal(this, a.id, "skip_date", day == null ? null : day.toString());
+        Scheduler.rescheduleAll(getApplicationContext());
+        render();
+        String msg = day == null ? "Wekker gaat weer gewoon af"
+                : a.label + " gaat " + day.format(DateTimeFormatter.ofPattern("EEEE d MMM", U.NL)) + " niet af";
+        Snackbar.make(root, msg, Snackbar.LENGTH_LONG).setAnchorView(fab)
+                .setAction("Ongedaan maken", v -> setSkip(a, before != null && !before.isBefore(LocalDate.now()) ? before : null))
+                .show();
+        ex.execute(() -> {
+            try {
+                Supa.updateAlarm(a.id, U.json("skip_date", day == null ? JSONObject.NULL : day.toString()));
+            } catch (Exception e) {
+                runOnUiThread(() -> snack("Kon dit niet opslaan bij Claude: " + e.getMessage()));
+            }
+        });
     }
 
     private void toggle(Alarm a, boolean on) {

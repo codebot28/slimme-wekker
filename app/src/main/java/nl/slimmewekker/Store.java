@@ -124,17 +124,30 @@ final class Store {
     }
 
     static synchronized void setEnabledLocal(Context c, String id, boolean enabled) {
+        patchLocal(c, id, "enabled", enabled);
+    }
+
+    /** Past één veld van een wekker lokaal aan (de sync met Supabase volgt los). */
+    static synchronized void patchLocal(Context c, String id, String key, Object value) {
         JSONArray a = arr(c, "alarms");
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o != null && id.equals(U.str(o, "id"))) {
                 try {
-                    o.put("enabled", enabled);
+                    o.put(key, value == null ? JSONObject.NULL : value);
                 } catch (JSONException ignored) {
                 }
             }
         }
         saveAlarms(c, a);
+    }
+
+    static boolean mathStop(Context c) {
+        return p(c).getBoolean("mathStop", false);
+    }
+
+    static void setMathStop(Context c, boolean on) {
+        p(c).edit().putBoolean("mathStop", on).apply();
     }
 
     // ---- plekken ----

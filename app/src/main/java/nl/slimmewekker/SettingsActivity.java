@@ -72,6 +72,8 @@ public class SettingsActivity extends AppCompatActivity {
                 on -> Store.setVibrate(this, on));
         toggle(R.drawable.ic_volume_up, "Langzaam harder", "Het geluid zwelt in 30 seconden aan",
                 Store.fadeIn(this), on -> Store.setFadeIn(this, on));
+        toggle(R.drawable.ic_calculate, "Rekensom om te stoppen", "Zodat je echt wakker bent. Snoozen kan zonder.",
+                Store.mathStop(this), on -> Store.setMathStop(this, on));
         row(R.drawable.ic_timer, "Automatisch stoppen", "Na " + Store.autoStopMin(this) + " minuten",
                 v -> choose("Automatisch stoppen na", new int[]{5, 10, 15, 30}, Store.autoStopMin(this),
                         m -> Store.setAutoStopMin(this, m)));
