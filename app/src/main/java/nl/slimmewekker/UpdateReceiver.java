@@ -1,5 +1,6 @@
 package nl.slimmewekker;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
@@ -23,16 +24,30 @@ public class UpdateReceiver extends BroadcastReceiver {
                     : legacyExtra(i);
             if (confirm != null) {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                try {
-                    c.startActivity(confirm);
-                } catch (Exception e) {
-                    notify(c, "Update klaar", "Open de app om de update te installeren.");
+                // Vanaf de achtergrond houdt Android een scherm zonder foutmelding tegen; dan een melding.
+                boolean opened = false;
+                if (inForeground()) {
+                    try {
+                        c.startActivity(confirm);
+                        opened = true;
+                    } catch (Exception ignored) {
+                        // Dan via de melding hieronder.
+                    }
                 }
+                if (!opened) notify(c, "Update klaar", "Open de app om de update te installeren.");
             }
-        } else if (status != PackageInstaller.STATUS_SUCCESS) {
+        } else if (status != PackageInstaller.STATUS_SUCCESS
+                // Geannuleerd of opgeruimd omdat er geen tik kwam: geen fout, de volgende controle probeert opnieuw.
+                && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
             String msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             notify(c, "Update mislukt", msg == null ? "Onbekende fout (" + status + ")" : msg);
         }
+    }
+
+    private static boolean inForeground() {
+        ActivityManager.RunningAppProcessInfo state = new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(state);
+        return state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
     }
 
     @SuppressWarnings("deprecation")

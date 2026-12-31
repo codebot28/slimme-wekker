@@ -144,6 +144,14 @@ final class Updater {
     /** Android controleert zelf dat de update met dezelfde sleutel is ondertekend. */
     private static void install(Context c, File apk) throws IOException {
         PackageInstaller installer = c.getPackageManager().getPackageInstaller();
+        // Eerdere pogingen die nog op een tik wachten opruimen, anders stapelen ze zich op.
+        for (PackageInstaller.SessionInfo oud : installer.getMySessions()) {
+            try {
+                installer.abandonSession(oud.getSessionId());
+            } catch (SecurityException ignored) {
+                // Al opgeruimd.
+            }
+        }
         PackageInstaller.SessionParams p =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(c.getPackageName());
