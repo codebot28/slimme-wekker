@@ -18,6 +18,7 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         DynamicColors.applyToActivitiesIfAvailable(this);
+        registerActivityLifecycleCallbacks(new OpenScreens());
         Supa.appKey = Store.appKey(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
 

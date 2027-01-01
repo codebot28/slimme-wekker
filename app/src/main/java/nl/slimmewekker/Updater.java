@@ -1,10 +1,13 @@
 package nl.slimmewekker;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
+import android.net.ConnectivityManager;
 import android.os.Build;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -39,6 +42,21 @@ final class Updater {
 
     private static final AtomicBoolean running = new AtomicBoolean(false);
     private static final long MIN_INTERVAL_MS = 2 * 60_000L;
+
+    /**
+     * Elke zes uur, zonder dat je de app opent. Alleen op wifi, als de app dicht is en er het
+     * komende half uur geen wekker afgaat: een update stopt de app even.
+     */
+    static void background(Context c) {
+        long ago = System.currentTimeMillis() - Store.lastUpdateCheck(c);
+        if (ago >= 0 && ago < 6 * 3_600_000L) return;
+        if (OpenScreens.count > 0 || AlarmService.ringingId != null) return;
+        if (c.getSystemService(ConnectivityManager.class).isActiveNetworkMetered()) return;
+        // Telt ook een gesnoozede wekker mee, en wekkers van andere apps; dat kan geen kwaad.
+        AlarmManager.AlarmClockInfo next = c.getSystemService(AlarmManager.class).getNextAlarmClock();
+        if (next != null && next.getTriggerTime() - System.currentTimeMillis() < 30 * 60_000L) return;
+        check(c, true, s -> Log.i("Updater", s));
+    }
 
     /** Blokkerend: roep aan vanaf een achtergrondthread. */
     static void check(Context c, boolean force, Listener l) {

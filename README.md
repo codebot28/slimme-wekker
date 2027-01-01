@@ -23,6 +23,9 @@ Elke keer dat je de app opent, kijkt hij hier bij Releases of er een nieuwere ve
 downloadt en installeert hij die. De eerste keer vraagt Android om een tik op "Bijwerken"; daarna gaat het
 vanzelf (Android 12 en nieuwer). Tik onderaan op het versienummer om direct opnieuw te zoeken.
 
+Ook zonder de app te openen kijkt hij elke zes uur: alleen op wifi, als de app dicht is en er het komende half uur
+geen wekker afgaat.
+
 Een nieuwe release ontstaat automatisch bij elke push naar `main` (zie `.github/workflows/release.yml`).
 De APK wordt ondertekend met een sleutel die als GitHub-secret is opgeslagen. Android installeert alleen
 updates met dezelfde sleutel, dus **bewaar `release.jks` en `keystore.properties` goed** (niet in git).
