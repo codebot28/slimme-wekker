@@ -1,0 +1,26 @@
+# Haalt een testversie uit de app-winkel (homelab, winkel-app/) als de PR erachter dicht is.
+# Is de PR gemerged, dan komt dezelfde wijziging vanzelf terug als gewone versie.
+name: Testversie opruimen
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  opruimen:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - run: |
+          for tak in $(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/winkel-test-" --jq '.[].ref | ltrimstr("refs/heads/")'); do
+            van=$(gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/winkel.json?ref=$tak" | jq -r '.pr // empty')
+            if [[ "$van" == "$PR" ]]; then
+              echo "$tak hoort bij deze PR en gaat weg"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$tak"
+            fi
+          done

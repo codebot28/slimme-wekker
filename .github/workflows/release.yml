@@ -1,10 +1,15 @@
 name: Bouwen en releasen
 
 # Elke push naar main bouwt een nieuwe, ondertekende APK en zet die als release op GitHub.
+# Een PR geeft alleen een testversie in de app-winkel.
 # De app op je telefoon ziet die release en werkt zichzelf bij.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - ".github/**"
+  pull_request:
     paths-ignore:
       - "**.md"
   workflow_dispatch:
@@ -13,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -47,7 +52,26 @@ jobs:
             -PversionName=1.${{ github.run_number }}
           cp app/build/outputs/apk/release/app-release.apk SlimmeWekker.apk
 
+      # Naar de app-winkel (homelab, winkel-app/), als testversie. Plellserver haalt hem binnen vijf minuten op.
+      - name: Testversie voor de app-winkel
+        if: github.event_name == 'pull_request'
+        env:
+          NIEUWS: ${{ github.event.pull_request.title }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p /tmp/winkel
+          cp SlimmeWekker.apk /tmp/winkel/app.apk
+          python3 -c 'import json, os, time; json.dump({"nieuws": os.environ["NIEUWS"], "tijd": int(time.time()), "pr": os.environ["PR"]}, open("/tmp/winkel/winkel.json", "w"))'
+          cd /tmp/winkel
+          git init -q -b winkel-test-slimme-wekker
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add -A
+          git commit -qm "Testversie slimme-wekker $GITHUB_RUN_NUMBER"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" winkel-test-slimme-wekker
+
       - name: Release maken
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ github.event.head_commit.message }}
