@@ -7,7 +7,7 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 
-/** Haalt elke ~15 minuten nieuwe wekkers op (bijvoorbeeld die Claude heeft gezet). */
+/** Haalt elke ~15 minuten nieuwe wekkers op (bijvoorbeeld die Claude heeft gezet), en kijkt soms naar een update. */
 public class SyncJob extends JobService {
     static final int JOB_ID = 1;
 
@@ -25,6 +25,7 @@ public class SyncJob extends JobService {
     public boolean onStartJob(JobParameters p) {
         new Thread(() -> {
             Sync.run(getApplicationContext());
+            Updater.background(getApplicationContext());
             jobFinished(p, false);
         }).start();
         return true;
